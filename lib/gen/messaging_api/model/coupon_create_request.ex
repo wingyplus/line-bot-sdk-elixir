@@ -6,7 +6,7 @@
 
 defmodule LINE.Bot.MessagingApi.Model.CouponCreateRequest do
   @moduledoc """
-  Request object for creating a coupon. Contains all configurable coupon properties.
+  Request object for creating a coupon. Contains all configurable coupon properties. Specify the coupon period using one of these patterns: - endTimestamp - acquireEndTimestamp with expirationDay - expirationDay only - no period fields 
   """
 
   @derive Jason.Encoder
@@ -17,6 +17,8 @@ defmodule LINE.Bot.MessagingApi.Model.CouponCreateRequest do
     :couponCode,
     :description,
     :endTimestamp,
+    :acquireEndTimestamp,
+    :expirationDay,
     :imageUrl,
     :maxUseCountPerTicket,
     :startTimestamp,
@@ -32,7 +34,9 @@ defmodule LINE.Bot.MessagingApi.Model.CouponCreateRequest do
           :barcodeImageUrl => String.t() | nil,
           :couponCode => String.t() | nil,
           :description => String.t() | nil,
-          :endTimestamp => integer(),
+          :endTimestamp => integer() | nil,
+          :acquireEndTimestamp => integer() | nil,
+          :expirationDay => integer() | nil,
           :imageUrl => String.t() | nil,
           :maxUseCountPerTicket => integer(),
           :startTimestamp => integer(),
