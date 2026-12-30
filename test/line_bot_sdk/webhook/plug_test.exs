@@ -64,6 +64,40 @@ defmodule LINE.Bot.Webhook.PlugTest do
                     ]
                   })
 
+  defmodule Handler do
+    @behaviour LINE.Bot.Webhook.Handler
+
+    @impl true
+    def handle_webhook(payload), do: send(self(), {:handled, payload})
+  end
+
+  defmodule Router do
+    use Plug.Router
+
+    plug(LINE.Bot.Webhook.Plug,
+      path: "/webhook",
+      handler: LINE.Bot.Webhook.PlugTest.Handler,
+      channel_secret: {LINE.Bot.Webhook.PlugTest, :channel_secret, []}
+    )
+
+    plug(:match)
+    plug(:dispatch)
+
+    match _ do
+      {:ok, body, conn} = read_body(conn)
+      send_resp(conn, 404, body)
+    end
+  end
+
+  defmodule ForwardingRouter do
+    use Plug.Router
+
+    plug(:match)
+    plug(:dispatch)
+
+    forward("/line", to: LINE.Bot.Webhook.PlugTest.Router)
+  end
+
   defp sign(body) do
     :crypto.mac(:hmac, :sha256, @channel_secret, body) |> Base.encode64()
   end
@@ -172,6 +206,75 @@ defmodule LINE.Bot.Webhook.PlugTest do
   test "init raises without channel_secret" do
     assert_raise ArgumentError, ~r/expected :channel_secret/, fn ->
       WebhookPlug.init([])
+    end
+  end
+
+  describe "with :path and :handler" do
+    test "calls the handler, responds with 200 and halts" do
+      conn = build_conn(@body, sign(@body)) |> Router.call(Router.init([]))
+
+      assert_received {:handled, %CallbackRequest{destination: "U1234", events: [_]}}
+      assert conn.status == 200
+      assert conn.halted
+    end
+
+    test "matches relative to the forwarded prefix" do
+      conn =
+        build_conn(@body, sign(@body))
+        |> Map.merge(%{path_info: ["line", "webhook"], request_path: "/line/webhook"})
+        |> ForwardingRouter.call(ForwardingRouter.init([]))
+
+      assert_received {:handled, %CallbackRequest{}}
+      assert conn.status == 200
+    end
+
+    test "invalid signature returns 401 without calling the handler" do
+      conn = build_conn(@body, "invalidsignature") |> Router.call(Router.init([]))
+
+      refute_received {:handled, _}
+      assert conn.status == 401
+      assert conn.halted
+    end
+
+    test "other paths pass through with the body unread" do
+      conn = Plug.Test.conn(:post, "/other", @body) |> Router.call(Router.init([]))
+
+      refute_received {:handled, _}
+      assert conn.status == 404
+      assert conn.resp_body == @body
+    end
+
+    test "non-POST requests pass through" do
+      conn = Plug.Test.conn(:get, "/webhook") |> Router.call(Router.init([]))
+
+      refute_received {:handled, _}
+      assert conn.status == 404
+    end
+  end
+
+  test ":path without :handler assigns the payload and continues" do
+    opts = WebhookPlug.init(channel_secret: @channel_secret, path: "/webhook")
+    conn = build_conn(@body, sign(@body)) |> WebhookPlug.call(opts)
+
+    assert %CallbackRequest{} = conn.assigns.webhook_payload
+    refute conn.halted
+  end
+
+  test ":handler without :path handles any path" do
+    opts = WebhookPlug.init(channel_secret: @channel_secret, handler: Handler)
+    conn = build_conn(@body, sign(@body)) |> WebhookPlug.call(opts)
+
+    assert_received {:handled, %CallbackRequest{}}
+    assert conn.status == 200
+  end
+
+  test "init raises on invalid :path or :handler" do
+    assert_raise ArgumentError, ~r/expected :path/, fn ->
+      WebhookPlug.init(channel_secret: @channel_secret, path: "webhook")
+    end
+
+    assert_raise ArgumentError, ~r/expected :handler/, fn ->
+      WebhookPlug.init(channel_secret: @channel_secret, handler: "Handler")
     end
   end
 end

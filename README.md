@@ -178,6 +178,39 @@ bytes exactly as they were sent. Do not run `Plug.Parsers` on the webhook path a
 it, or the body will already be consumed and verification will fail. The decoded JSON map
 is still available afterwards as `conn.body_params` if you need the untyped payload.
 
+### Serving a path with a handler
+
+Give the plug a `:path` and a `:handler` to serve the webhook without writing a route:
+
+```elixir
+plug LINE.Bot.Webhook.Plug,
+  path: "/callback",
+  handler: MyBot.WebhookHandler,
+  channel_secret: {System, :fetch_env!, ["LINE_CHANNEL_SECRET"]}
+```
+
+The handler implements the `LINE.Bot.Webhook.Handler` behaviour:
+
+```elixir
+defmodule MyBot.WebhookHandler do
+  @behaviour LINE.Bot.Webhook.Handler
+
+  @impl true
+  def handle_webhook(payload) do
+    Enum.each(payload.events, &handle_event/1)
+  end
+
+  defp handle_event(_event), do: :ok
+end
+```
+
+Once the handler returns, the plug responds with `200` and halts. Only `POST` requests to
+that exact path are processed. Everything else passes through with its body unread, so in a
+Phoenix endpoint you can put this plug ahead of `Plug.Parsers`.
+
+Each option also works on its own: `:path` alone assigns the payload and continues down the
+pipeline, and `:handler` alone handles every request that reaches the plug.
+
 ### The payload
 
 `conn.assigns.webhook_payload` is a `CallbackRequest` with two fields:
