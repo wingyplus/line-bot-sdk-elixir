@@ -1,3 +1,0 @@
-kind: Added
-body: 'Update LINE API: add `acquireEndTimestamp` and `expirationDay` to `CouponCreateRequest` and `CouponResponse` in the Messaging API, and make `endTimestamp` optional when creating a coupon'
-time: 2026-12-30T12:23:12.526336+07:00
